@@ -17,6 +17,9 @@ Subcommands
     Migrate a legacy tuple/dict table to JSON files.
 ``list``
     Show which languages exist in a tree and how many keys each has.
+``get``
+    Print one translated string (with ``{0}`` formatting) — used by the
+    shell tools, which cannot read JSON themselves.
 
 Exit codes
 ----------
@@ -166,6 +169,22 @@ examples:
     # ---- list ----------------------------------------------------------
     p_list = subparsers.add_parser("list", help="list languages and key counts")
     p_list.add_argument("--path", type=Path, default=Path("locales"))
+
+    # ---- get -----------------------------------------------------------
+    p_get = subparsers.add_parser(
+        "get",
+        help="print one translated string (for shell scripts)",
+        description="Print the translation of KEY for LANG. Extra arguments are applied to the "
+        "{0}-style placeholders, so `furros-i18n get --key 'Found {0}' 3` prints 'Found 3'.",
+    )
+    p_get.add_argument("--path", type=Path, required=True, help="translation tree")
+    p_get.add_argument("--lang", default="en", help="language code (default: en)")
+    p_get.add_argument("--key", required=True, help="source string to translate")
+    p_get.add_argument(
+        "args",
+        nargs="*",
+        help="values for the {0}-style placeholders of the translation",
+    )
 
     return parser
 
@@ -337,6 +356,30 @@ def cmd_list(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_get(args: argparse.Namespace) -> int:
+    """Print one translation, optionally formatted with positional arguments.
+
+    Used by the FurrOS shell tools (``furros-update`` and friends) that
+    cannot parse JSON themselves: they keep the Russian source string as
+    the key, exactly like the Python code does.
+    """
+    table = load_translations(args.lang, args.path)
+    template = table.get(args.key, args.key)
+
+    if not args.args:
+        print(template)
+        return EXIT_OK
+
+    try:
+        print(template.format(*args.args))
+    except (IndexError, KeyError, ValueError) as exc:
+        # A broken placeholder must not take the caller down: print the
+        # untranslated template and say what went wrong on stderr.
+        print(template)
+        print(f"warning: cannot format {args.key!r}: {exc}", file=sys.stderr)
+    return EXIT_OK
+
+
 # --------------------------------------------------------------------------
 # entry point
 # --------------------------------------------------------------------------
@@ -347,6 +390,7 @@ _COMMANDS = {
     "stats": cmd_stats,
     "convert": cmd_convert,
     "list": cmd_list,
+    "get": cmd_get,
 }
 
 

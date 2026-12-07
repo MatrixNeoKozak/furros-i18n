@@ -75,6 +75,9 @@ furros-i18n convert --input src/installer/i18n.py --format tuple --out locales
 
 # What languages exist?
 furros-i18n list --path locales
+
+# Print one string (shell tools use this instead of parsing JSON)
+furros-i18n get --path locales --lang pl --key "Найдено {0} шт." 3
 ```
 
 ## Checks performed

@@ -23,10 +23,12 @@ class TestParser:
         assert main([]) == EXIT_USAGE
 
     def test_version_flag(self, capsys):
+        from furros_i18n import __version__
+
         with pytest.raises(SystemExit) as exc:
             build_parser().parse_args(["--version"])
         assert exc.value.code == 0
-        assert "1.0.0" in capsys.readouterr().out
+        assert __version__ in capsys.readouterr().out
 
     def test_help_lists_subcommands(self, capsys):
         with pytest.raises(SystemExit) as exc:
@@ -320,3 +322,121 @@ class TestList:
     def test_empty_dir(self, tmp_path: Path, capsys):
         assert main(["list", "--path", str(tmp_path)]) == EXIT_OK
         assert "no translation files" in capsys.readouterr().out
+
+
+class TestGet:
+    def test_prints_translation(self, tmp_path: Path, capsys):
+        _tree(tmp_path)
+        assert (
+            main(["get", "--path", str(tmp_path), "--lang", "en", "--key", "Привет"]) == EXIT_OK
+        )
+        assert capsys.readouterr().out == "Hello\n"
+
+    def test_missing_key_falls_back_to_source(self, tmp_path: Path, capsys):
+        _tree(tmp_path)
+        assert (
+            main(["get", "--path", str(tmp_path), "--lang", "en", "--key", "Нет такого"])
+            == EXIT_OK
+        )
+        assert capsys.readouterr().out == "Нет такого\n"
+
+    def test_missing_language_falls_back_to_source(self, tmp_path: Path, capsys):
+        _tree(tmp_path)
+        assert (
+            main(["get", "--path", str(tmp_path), "--lang", "de", "--key", "Привет"]) == EXIT_OK
+        )
+        assert capsys.readouterr().out == "Привет\n"
+
+    def test_formats_placeholders(self, tmp_path: Path, capsys):
+        (tmp_path / "en.json").write_text(
+            json.dumps({"Найдено {0} шт.": "Found {0}"}, ensure_ascii=False), encoding="utf-8"
+        )
+        assert (
+            main(
+                [
+                    "get",
+                    "--path",
+                    str(tmp_path),
+                    "--lang",
+                    "en",
+                    "--key",
+                    "Найдено {0} шт.",
+                    "3",
+                ]
+            )
+            == EXIT_OK
+        )
+        assert capsys.readouterr().out == "Found 3\n"
+
+    def test_multiple_placeholders(self, tmp_path: Path, capsys):
+        (tmp_path / "en.json").write_text(
+            json.dumps({"Меняю {0} на {1}": "Replacing {0} with {1}"}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        assert (
+            main(
+                [
+                    "get",
+                    "--path",
+                    str(tmp_path),
+                    "--lang",
+                    "en",
+                    "--key",
+                    "Меняю {0} на {1}",
+                    "old",
+                    "new",
+                ]
+            )
+            == EXIT_OK
+        )
+        assert capsys.readouterr().out == "Replacing old with new\n"
+
+    def test_broken_placeholder_does_not_fail(self, tmp_path: Path, capsys):
+        # translation uses {1} but only one argument is given
+        (tmp_path / "en.json").write_text(
+            json.dumps({"Найдено {0} шт.": "Found {1}"}, ensure_ascii=False), encoding="utf-8"
+        )
+        assert (
+            main(
+                [
+                    "get",
+                    "--path",
+                    str(tmp_path),
+                    "--lang",
+                    "en",
+                    "--key",
+                    "Найдено {0} шт.",
+                    "3",
+                ]
+            )
+            == EXIT_OK
+        )
+        captured = capsys.readouterr()
+        assert "Found {1}" in captured.out
+        assert "cannot format" in captured.err
+
+    def test_reordered_placeholders(self, tmp_path: Path, capsys):
+        (tmp_path / "en.json").write_text(
+            json.dumps({"А {0} Б {1}": "{1} before {0}"}, ensure_ascii=False), encoding="utf-8"
+        )
+        assert (
+            main(
+                [
+                    "get",
+                    "--path",
+                    str(tmp_path),
+                    "--lang",
+                    "en",
+                    "--key",
+                    "А {0} Б {1}",
+                    "one",
+                    "two",
+                ]
+            )
+            == EXIT_OK
+        )
+        assert capsys.readouterr().out == "two before one\n"
+
+    def test_requires_key(self, tmp_path: Path):
+        with pytest.raises(SystemExit):
+            main(["get", "--path", str(tmp_path)])

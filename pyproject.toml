@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "furros-i18n"
-version = "1.0.0"
+version = "1.0.1"
 description = "Translation tooling for FurrOS: load, validate, extract and check localization strings"
 readme = "README.md"
 license = "MIT"
